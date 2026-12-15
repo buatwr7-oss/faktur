@@ -23,47 +23,56 @@ table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #
 <script>
 const KEY='faktur-demo';
 const awal={set:{nama:'Koperasi Contoh',alamat:'Jl. Contoh No. 1',telp:'08xx-xxxx-xxxx',no:100001},
-barang:[{nama:'Beras',satuan:'Kg',harga:15700},{nama:'Minyak Goreng',satuan:'Liter',harga:18000},{nama:'Telur',satuan:'Kg',harga:29000}],
+barang:[{nama:'Beras',satuan:'Kg',harga:15700,stok:100},{nama:'Minyak Goreng',satuan:'Liter',harga:18000,stok:50},{nama:'Telur',satuan:'Kg',harga:29000,stok:5}],
 pel:[{nama:'Dapur Contoh',alamat:'Kp. Contoh RT 01',telp:'-'}],inv:[]};
 let db;try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}db=db||awal;
+function rapikan(){db.barang.forEach(b=>{if(!b.id)b.id='b'+Math.random().toString(36).slice(2);b.stok=+b.stok||0})}
+rapikan();
+const cari=id=>db.barang.find(b=>b.id===id);
+const dipesan=id=>d.items.reduce((a,i)=>a+(i.bid===id?i.qty:0),0);
+const infoStok=b=>b?`Sisa stok: ${+(b.stok-dipesan(b.id)).toFixed(3)} ${esc(b.satuan)}`:'';
 const simpan=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Data gagal disimpan di perangkat ini')}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID');
 const hariIni=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const tgl=s=>s?s.split('-').reverse().join('/'):'-';
-const baru=()=>({items:[],pel:0,tgl:hariIni(),tempo:'',diskon:0,ppn:0});
-let d=baru(),tab='Invoice',edit=-1;
+const baru=()=>({items:[],pel:0,no:'',tgl:hariIni(),tempo:'',diskon:0,ppn:0});
+let d=baru(),tab='Invoice',edit=-1,br=0;
 function hitung(f){const sub=f.items.reduce((a,i)=>a+i.harga*i.qty,0),dis=sub*f.diskon/100,pj=(sub-dis)*f.ppn/100;return{sub,dis,pj,total:sub-dis+pj}}
 function ringkas(f){const h=hitung(f);return `<div class="tot"><span>Subtotal</span><span>${rp(h.sub)}</span></div><div class="tot"><span>Diskon ${f.diskon}%</span><span>- ${rp(h.dis)}</span></div><div class="tot"><span>PPN ${f.ppn}%</span><span>${rp(h.pj)}</span></div><div class="tot besar"><span>Total</span><span>${rp(h.total)}</span></div>`}
 const opsi=(a,s)=>a.map((x,i)=>`<option value="${i}" ${i==s?'selected':''}>${esc(x.nama)}</option>`).join('');
 const inp=(id,l,v='',t='text')=>`<div><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v)}" ${t=='number'?'min="0" step="any"':''}></div>`;
 const view={
-Invoice:()=>`<div class="card"><b>No. ${db.set.no}</b><div class="row">${inp('tg','Tanggal',d.tgl,'date')}${inp('tp','Jatuh tempo',d.tempo,'date')}</div>
+Invoice:()=>`<div class="card"><label for="nf">Nomor faktur (kosongkan = otomatis)</label><input id="nf" value="${esc(d.no)}" placeholder="Otomatis: ${noOto()}">${db.inv.length?'<button class="btn kecil abu" onclick="samakan()">Pakai nomor terakhir</button>':''}<div class="row">${inp('tg','Tanggal',d.tgl,'date')}${inp('tp','Jatuh tempo',d.tempo,'date')}</div>
 <label>Pelanggan</label><select id="pl">${opsi(db.pel,d.pel)}</select></div>
-<div class="card"><label>Barang</label><select id="br" onchange="isiHarga()">${opsi(db.barang)}</select><div class="row">${inp('hg','Harga',db.barang[0]?.harga,'number')}${inp('qt','Qty',1,'number')}</div><button class="btn" onclick="tambah()">+ Tambah</button>
+<div class="card"><label>Barang</label><select id="br" onchange="isiHarga()">${opsi(db.barang,br)}</select><small id="si">${infoStok(db.barang[br])}</small><div class="row">${inp('hg','Harga',db.barang[br]?.harga,'number')}${inp('qt','Qty',1,'number')}</div><button class="btn" onclick="tambah()">+ Tambah</button>
 ${d.items.map((i,n)=>`<div class="item"><div>${esc(i.nama)}<br><small>${i.qty} ${esc(i.satuan)} × ${rp(i.harga)}</small></div><div class="r">${rp(i.qty*i.harga)}<br><button class="btn kecil merah" onclick="buang(${n})">Hapus</button></div></div>`).join('')}</div>
 <div class="card"><div class="row">${inp('ds','Diskon %',d.diskon,'number')}${inp('pn','PPN %',d.ppn,'number')}</div><div id="rk">${ringkas(d)}</div>
 <button class="btn" onclick="selesai()">Simpan dan Cetak</button> <button class="btn abu" onclick="d=baru();render()">Batal</button></div>`,
-Riwayat:()=>`<div class="card">${db.inv.map((f,n)=>`<div class="item"><div><b>No. ${f.no}</b> · ${tgl(f.tgl)}<br>${esc(f.cust.nama)}</div><div class="r">${rp(hitung(f).total)}<br><button class="btn kecil" onclick="cetak(db.inv[${n}])">Cetak ulang</button><button class="btn kecil merah" onclick="hapus('inv',${n})">Hapus</button></div></div>`).reverse().join('')||'Belum ada faktur.'}</div>`,
-Barang:()=>daftar('barang',[['nama','Nama barang'],['satuan','Satuan'],['harga','Harga','number']],x=>`${esc(x.nama)}<br><small>${rp(x.harga)} / ${esc(x.satuan)}</small>`),
+Riwayat:()=>`<div class="card">${db.inv.map((f,n)=>`<div class="item"><div><b>No. ${esc(f.no)}</b> · ${tgl(f.tgl)}<br>${esc(f.cust.nama)}</div><div class="r">${rp(hitung(f).total)}<br><button class="btn kecil" onclick="cetak(db.inv[${n}])">Cetak ulang</button><button class="btn kecil" onclick="ubahNo(${n})">Ubah No</button><button class="btn kecil merah" onclick="hapus('inv',${n})">Hapus</button></div></div>`).reverse().join('')||'Belum ada faktur.'}</div>`,
+Barang:()=>daftar('barang',[['nama','Nama barang'],['satuan','Satuan'],['harga','Harga','number'],['stok','Stok','number']],x=>`${esc(x.nama)}<br><small>${rp(x.harga)} / ${esc(x.satuan)}</small><br><small style="color:${x.stok<=5?'#dc2626':'#15803d'}">Stok: ${x.stok}${x.stok<=5?' (menipis)':''}</small>`),
 Pelanggan:()=>daftar('pel',[['nama','Nama'],['alamat','Alamat'],['telp','Telepon']],x=>`${esc(x.nama)}<br><small>${esc(x.alamat)} · ${esc(x.telp)}</small>`),
 Pengaturan:()=>`<div class="card">${inp('s_nama','Nama usaha',db.set.nama)}${inp('s_alamat','Alamat',db.set.alamat)}${inp('s_telp','Telepon',db.set.telp)}${inp('s_no','Nomor faktur berikutnya',db.set.no,'number')}<button class="btn" onclick="simpanSet()">Simpan</button></div>
 <div class="card"><b>Cadangan data</b><br><button class="btn" onclick="ekspor()">Unduh backup</button><label>Pulihkan dari file backup</label><input type="file" accept=".json" onchange="impor(this.files[0])"></div>`};
-function daftar(k,kol,tampil){const x=db[k][edit]||{};return `<div class="card"><b>${edit<0?'Tambah':'Ubah'}</b>${kol.map(c=>inp('f_'+c[0],c[1],x[c[0]],c[2])).join('')}<button class="btn" onclick='simpanData("${k}",${JSON.stringify(kol.map(c=>c[0]))})'>Simpan</button></div><div class="card">${db[k].map((v,n)=>`<div class="item"><div>${tampil(v)}</div><div class="r"><button class="btn kecil" onclick="edit=${n};render();scrollTo(0,0)">Ubah</button><button class="btn kecil merah" onclick="hapus('${k}',${n})">Hapus</button></div></div>`).join('')}</div>`}
-function simpanData(k,keys){const o={};keys.forEach(c=>o[c]=$('f_'+c).value.trim());if(!o.nama)return alert('Nama wajib diisi');if(k=='barang')o.harga=+o.harga||0;if(edit<0)db[k].push(o);else db[k][edit]=o;edit=-1;d.pel=0;simpan();render()}
+function daftar(k,kol,tampil){const x=db[k][edit]||{};return `<div class="card"><b>${edit<0?'Tambah':'Ubah'}</b>${kol.map(c=>inp('f_'+c[0],c[1],x[c[0]],c[2])).join('')}<button class="btn" onclick='simpanData("${k}",${JSON.stringify(kol.map(c=>c[0]))})'>Simpan</button></div><div class="card">${db[k].map((v,n)=>`<div class="item"><div>${tampil(v)}</div><div class="r">${k=='barang'?`<button class="btn kecil" onclick="tambahStok(${n})">+ Stok</button>`:''}<button class="btn kecil" onclick="edit=${n};render();scrollTo(0,0)">Ubah</button><button class="btn kecil merah" onclick="hapus('${k}',${n})">Hapus</button></div></div>`).join('')}</div>`}
+function simpanData(k,keys){const o={};keys.forEach(c=>o[c]=$('f_'+c).value.trim());if(!o.nama)return alert('Nama wajib diisi');if(k=='barang'){o.harga=+o.harga||0;o.stok=Math.max(0,+o.stok||0);if(edit>=0)o.id=db[k][edit].id}if(edit<0)db[k].push(o);else db[k][edit]=o;rapikan();br=0;edit=-1;d.pel=0;simpan();render()}
 function simpanSet(){for(const k in db.set)db.set[k]=$('s_'+k).value;db.set.no=+db.set.no||1;simpan();render();alert('Tersimpan')}
-function hapus(k,n){if(!confirm('Hapus data ini?'))return;db[k].splice(n,1);edit=-1;d.pel=0;simpan();render()}
-function baca(){if(!$('tg'))return;d.tgl=$('tg').value;d.tempo=$('tp').value;d.pel=+$('pl').value;d.diskon=Math.min(100,Math.max(0,+$('ds').value||0));d.ppn=Math.max(0,+$('pn').value||0)}
+function tambahStok(n){const b=db.barang[n],x=prompt('Jumlah stok masuk untuk '+b.nama+' ('+b.satuan+')');if(x===null)return;const q=+x.replace(',','.');if(!(q>0))return alert('Jumlah tidak valid');b.stok=+(b.stok+q).toFixed(3);simpan();render()}
+function hapus(k,n){if(!confirm(k=='inv'?'Hapus faktur ini? Stok barangnya akan dikembalikan.':'Hapus data ini?'))return;if(k=='inv')db.inv[n].items.forEach(i=>{const b=cari(i.bid);if(b)b.stok=+(b.stok+i.qty).toFixed(3)});db[k].splice(n,1);br=0;edit=-1;d.pel=0;simpan();render()}
+function noOto(){let n=db.set.no;while(db.inv.some(f=>String(f.no)===String(n)))n++;return n}
+function samakan(){$('nf').value=db.inv[db.inv.length-1].no;baca()}
+function ubahNo(n){const x=prompt('Nomor faktur baru',db.inv[n].no);if(!x||!x.trim())return;db.inv[n].no=x.trim();simpan();render()}
+function baca(){if(!$('tg'))return;d.no=$('nf').value.trim();d.tgl=$('tg').value;d.tempo=$('tp').value;d.pel=+$('pl').value;d.diskon=Math.min(100,Math.max(0,+$('ds').value||0));d.ppn=Math.max(0,+$('pn').value||0)}
 function buang(n){baca();d.items.splice(n,1);render()}
-function isiHarga(){$('hg').value=db.barang[$('br').value].harga}
-function tambah(){baca();const b=db.barang[$('br').value],qty=+$('qt').value,harga=+$('hg').value;if(!b||!(qty>0)||!(harga>=0))return alert('Cek barang, harga, dan qty');d.items.push({nama:b.nama,satuan:b.satuan,harga,qty});render()}
-function selesai(){baca();if(!d.items.length)return alert('Belum ada barang');if(!db.pel[d.pel])return alert('Tambahkan pelanggan dulu');const f={...d,no:db.set.no,cust:{...db.pel[d.pel]},toko:{...db.set}};db.inv.push(f);db.set.no++;d=baru();simpan();render();cetak(f)}
-function cetak(f){const t=f.toko;$('cetak').innerHTML=`<h2 style="margin:0">${esc(t.nama)}</h2>${esc(t.alamat)}<br>Telp: ${esc(t.telp)}<hr><b>FAKTUR PENJUALAN No. ${f.no}</b><br>Tanggal: ${tgl(f.tgl)} · Jatuh tempo: ${tgl(f.tempo)}<br>Kepada: ${esc(f.cust.nama)}, ${esc(f.cust.alamat)}
+function isiHarga(){br=+$('br').value;$('hg').value=db.barang[br].harga;$('si').innerHTML=infoStok(db.barang[br])}
+function tambah(){baca();const b=db.barang[$('br').value],qty=+$('qt').value,harga=+$('hg').value;if(!b||!(qty>0)||!(harga>=0))return alert('Cek barang, harga, dan qty');if(qty+dipesan(b.id)>b.stok+1e-9)return alert('Stok '+b.nama+' tidak cukup. Tambah stok di menu Barang.');d.items.push({bid:b.id,nama:b.nama,satuan:b.satuan,harga,qty});render()}
+function selesai(){baca();if(!d.items.length)return alert('Belum ada barang');if(!db.pel[d.pel])return alert('Tambahkan pelanggan dulu');const kurang=d.items.map(i=>cari(i.bid)).find(b=>!b||dipesan(b.id)>b.stok+1e-9);if(kurang!==undefined||d.items.some(i=>!cari(i.bid)))return alert('Stok tidak cukup atau barang sudah dihapus. Periksa daftar barang di faktur.');const oto=!d.no,no=oto?noOto():d.no;const f={...d,no,cust:{...db.pel[d.pel]},toko:{...db.set}};db.inv.push(f);f.items.forEach(i=>cari(i.bid).stok=+(cari(i.bid).stok-i.qty).toFixed(3));if(oto)db.set.no=no+1;d=baru();simpan();render();cetak(f)}
+function cetak(f){const t=f.toko;$('cetak').innerHTML=`<h2 style="margin:0">${esc(t.nama)}</h2>${esc(t.alamat)}<br>Telp: ${esc(t.telp)}<hr><b>FAKTUR PENJUALAN No. ${esc(f.no)}</b><br>Tanggal: ${tgl(f.tgl)} · Jatuh tempo: ${tgl(f.tempo)}<br>Kepada: ${esc(f.cust.nama)}, ${esc(f.cust.alamat)}
 <table><tr><th>No</th><th>Barang</th><th>Qty</th><th>Harga</th><th>Jumlah</th></tr>${f.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.nama)}</td><td>${i.qty} ${esc(i.satuan)}</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(i.qty*i.harga)}</td></tr>`).join('')}</table>${ringkas(f)}<br><br><div class="tot"><span>Penerima<br><br><br>(..............)</span><span>Hormat kami<br><br><br>(..............)</span></div>`;print()}
 function ekspor(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='backup-faktur-'+hariIni()+'.json';a.click()}
-async function impor(file){try{const x=JSON.parse(await file.text());if(!x.set||!x.barang||!x.pel||!x.inv)throw 0;if(!confirm('Ganti semua data dengan isi backup?'))return;db=x;d=baru();simpan();render()}catch(e){alert('File backup tidak valid')}}
+async function impor(file){try{const x=JSON.parse(await file.text());if(!x.set||!x.barang||!x.pel||!x.inv)throw 0;if(!confirm('Ganti semua data dengan isi backup?'))return;db=x;rapikan();br=0;d=baru();simpan();render()}catch(e){alert('File backup tidak valid')}}
 function render(){$('judul').textContent=db.set.nama;$('nav').innerHTML=Object.keys(view).map(k=>`<button class="${k==tab?'on':''}" onclick="baca();tab='${k}';edit=-1;render()">${k}</button>`).join('');$('m').innerHTML=view[tab]();
-if(tab=='Invoice')['tg','tp','pl','ds','pn'].forEach(i=>$(i).oninput=()=>{baca();$('rk').innerHTML=ringkas(d)})}
+if(tab=='Invoice')['nf','tg','tp','pl','ds','pn'].forEach(i=>$(i).oninput=()=>{baca();$('rk').innerHTML=ringkas(d)})}
 render();
 </script></body></html>
