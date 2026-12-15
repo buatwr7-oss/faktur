@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Faktur Penjualan</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f1f5f9;color:#0f172a;font-size:15px}
+header{background:#1d4ed8;color:#fff;padding:12px 16px;font-weight:700}
+nav{display:flex;overflow-x:auto;background:#1e40af;position:sticky;top:0}
+nav button{flex:1;white-space:nowrap;border:0;background:none;color:#fff;padding:12px;font:inherit}
+nav button.on{background:#ea580c}
+main{max-width:720px;margin:auto;padding:12px}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+label{display:block;font-size:13px;color:#475569;margin:8px 0 3px}
+input,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff;color:inherit}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.btn{border:0;border-radius:8px;background:#1d4ed8;color:#fff;padding:11px 14px;font:inherit;margin-top:10px;cursor:pointer}
+.btn.abu{background:#64748b}.btn.kecil{padding:6px 10px;margin:4px 4px 0 0;font-size:13px}.btn.merah{background:#dc2626}
+.item{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #e2e8f0;padding:9px 0}
+.r{text-align:right}.tot{display:flex;justify-content:space-between;padding:3px 0}.besar{font-size:20px;font-weight:700}
+#cetak{display:none}
+@media print{body{background:#fff}header,nav,main{display:none}#cetak{display:block;font-size:12px;color:#000}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{border:1px solid #000;padding:4px}}
+</style></head><body>
+<header id="judul"></header><nav id="nav"></nav><main id="m"></main><div id="cetak"></div>
+<script>
+const KEY='faktur-demo';
+const awal={set:{nama:'Koperasi Contoh',alamat:'Jl. Contoh No. 1',telp:'08xx-xxxx-xxxx',no:100001},
+barang:[{nama:'Beras',satuan:'Kg',harga:15700},{nama:'Minyak Goreng',satuan:'Liter',harga:18000},{nama:'Telur',satuan:'Kg',harga:29000}],
+pel:[{nama:'Dapur Contoh',alamat:'Kp. Contoh RT 01',telp:'-'}],inv:[]};
+let db;try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}db=db||awal;
+const simpan=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Data gagal disimpan di perangkat ini')}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID');
+const hariIni=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const tgl=s=>s?s.split('-').reverse().join('/'):'-';
+const baru=()=>({items:[],pel:0,tgl:hariIni(),tempo:'',diskon:0,ppn:0});
+let d=baru(),tab='Invoice',edit=-1;
+function hitung(f){const sub=f.items.reduce((a,i)=>a+i.harga*i.qty,0),dis=sub*f.diskon/100,pj=(sub-dis)*f.ppn/100;return{sub,dis,pj,total:sub-dis+pj}}
+function ringkas(f){const h=hitung(f);return `<div class="tot"><span>Subtotal</span><span>${rp(h.sub)}</span></div><div class="tot"><span>Diskon ${f.diskon}%</span><span>- ${rp(h.dis)}</span></div><div class="tot"><span>PPN ${f.ppn}%</span><span>${rp(h.pj)}</span></div><div class="tot besar"><span>Total</span><span>${rp(h.total)}</span></div>`}
+const opsi=(a,s)=>a.map((x,i)=>`<option value="${i}" ${i==s?'selected':''}>${esc(x.nama)}</option>`).join('');
+const inp=(id,l,v='',t='text')=>`<div><label for="${id}">${l}</label><input id="${id}" type="${t}" value="${esc(v)}" ${t=='number'?'min="0" step="any"':''}></div>`;
+const view={
+Invoice:()=>`<div class="card"><b>No. ${db.set.no}</b><div class="row">${inp('tg','Tanggal',d.tgl,'date')}${inp('tp','Jatuh tempo',d.tempo,'date')}</div>
+<label>Pelanggan</label><select id="pl">${opsi(db.pel,d.pel)}</select></div>
+<div class="card"><label>Barang</label><select id="br" onchange="isiHarga()">${opsi(db.barang)}</select><div class="row">${inp('hg','Harga',db.barang[0]?.harga,'number')}${inp('qt','Qty',1,'number')}</div><button class="btn" onclick="tambah()">+ Tambah</button>
+${d.items.map((i,n)=>`<div class="item"><div>${esc(i.nama)}<br><small>${i.qty} ${esc(i.satuan)} × ${rp(i.harga)}</small></div><div class="r">${rp(i.qty*i.harga)}<br><button class="btn kecil merah" onclick="buang(${n})">Hapus</button></div></div>`).join('')}</div>
+<div class="card"><div class="row">${inp('ds','Diskon %',d.diskon,'number')}${inp('pn','PPN %',d.ppn,'number')}</div><div id="rk">${ringkas(d)}</div>
+<button class="btn" onclick="selesai()">Simpan dan Cetak</button> <button class="btn abu" onclick="d=baru();render()">Batal</button></div>`,
+Riwayat:()=>`<div class="card">${db.inv.map((f,n)=>`<div class="item"><div><b>No. ${f.no}</b> · ${tgl(f.tgl)}<br>${esc(f.cust.nama)}</div><div class="r">${rp(hitung(f).total)}<br><button class="btn kecil" onclick="cetak(db.inv[${n}])">Cetak ulang</button><button class="btn kecil merah" onclick="hapus('inv',${n})">Hapus</button></div></div>`).reverse().join('')||'Belum ada faktur.'}</div>`,
+Barang:()=>daftar('barang',[['nama','Nama barang'],['satuan','Satuan'],['harga','Harga','number']],x=>`${esc(x.nama)}<br><small>${rp(x.harga)} / ${esc(x.satuan)}</small>`),
+Pelanggan:()=>daftar('pel',[['nama','Nama'],['alamat','Alamat'],['telp','Telepon']],x=>`${esc(x.nama)}<br><small>${esc(x.alamat)} · ${esc(x.telp)}</small>`),
+Pengaturan:()=>`<div class="card">${inp('s_nama','Nama usaha',db.set.nama)}${inp('s_alamat','Alamat',db.set.alamat)}${inp('s_telp','Telepon',db.set.telp)}${inp('s_no','Nomor faktur berikutnya',db.set.no,'number')}<button class="btn" onclick="simpanSet()">Simpan</button></div>
+<div class="card"><b>Cadangan data</b><br><button class="btn" onclick="ekspor()">Unduh backup</button><label>Pulihkan dari file backup</label><input type="file" accept=".json" onchange="impor(this.files[0])"></div>`};
+function daftar(k,kol,tampil){const x=db[k][edit]||{};return `<div class="card"><b>${edit<0?'Tambah':'Ubah'}</b>${kol.map(c=>inp('f_'+c[0],c[1],x[c[0]],c[2])).join('')}<button class="btn" onclick='simpanData("${k}",${JSON.stringify(kol.map(c=>c[0]))})'>Simpan</button></div><div class="card">${db[k].map((v,n)=>`<div class="item"><div>${tampil(v)}</div><div class="r"><button class="btn kecil" onclick="edit=${n};render();scrollTo(0,0)">Ubah</button><button class="btn kecil merah" onclick="hapus('${k}',${n})">Hapus</button></div></div>`).join('')}</div>`}
+function simpanData(k,keys){const o={};keys.forEach(c=>o[c]=$('f_'+c).value.trim());if(!o.nama)return alert('Nama wajib diisi');if(k=='barang')o.harga=+o.harga||0;if(edit<0)db[k].push(o);else db[k][edit]=o;edit=-1;d.pel=0;simpan();render()}
+function simpanSet(){for(const k in db.set)db.set[k]=$('s_'+k).value;db.set.no=+db.set.no||1;simpan();render();alert('Tersimpan')}
+function hapus(k,n){if(!confirm('Hapus data ini?'))return;db[k].splice(n,1);edit=-1;d.pel=0;simpan();render()}
+function baca(){if(!$('tg'))return;d.tgl=$('tg').value;d.tempo=$('tp').value;d.pel=+$('pl').value;d.diskon=Math.min(100,Math.max(0,+$('ds').value||0));d.ppn=Math.max(0,+$('pn').value||0)}
+function buang(n){baca();d.items.splice(n,1);render()}
+function isiHarga(){$('hg').value=db.barang[$('br').value].harga}
+function tambah(){baca();const b=db.barang[$('br').value],qty=+$('qt').value,harga=+$('hg').value;if(!b||!(qty>0)||!(harga>=0))return alert('Cek barang, harga, dan qty');d.items.push({nama:b.nama,satuan:b.satuan,harga,qty});render()}
+function selesai(){baca();if(!d.items.length)return alert('Belum ada barang');if(!db.pel[d.pel])return alert('Tambahkan pelanggan dulu');const f={...d,no:db.set.no,cust:{...db.pel[d.pel]},toko:{...db.set}};db.inv.push(f);db.set.no++;d=baru();simpan();render();cetak(f)}
+function cetak(f){const t=f.toko;$('cetak').innerHTML=`<h2 style="margin:0">${esc(t.nama)}</h2>${esc(t.alamat)}<br>Telp: ${esc(t.telp)}<hr><b>FAKTUR PENJUALAN No. ${f.no}</b><br>Tanggal: ${tgl(f.tgl)} · Jatuh tempo: ${tgl(f.tempo)}<br>Kepada: ${esc(f.cust.nama)}, ${esc(f.cust.alamat)}
+<table><tr><th>No</th><th>Barang</th><th>Qty</th><th>Harga</th><th>Jumlah</th></tr>${f.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.nama)}</td><td>${i.qty} ${esc(i.satuan)}</td><td class="r">${rp(i.harga)}</td><td class="r">${rp(i.qty*i.harga)}</td></tr>`).join('')}</table>${ringkas(f)}<br><br><div class="tot"><span>Penerima<br><br><br>(..............)</span><span>Hormat kami<br><br><br>(..............)</span></div>`;print()}
+function ekspor(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='backup-faktur-'+hariIni()+'.json';a.click()}
+async function impor(file){try{const x=JSON.parse(await file.text());if(!x.set||!x.barang||!x.pel||!x.inv)throw 0;if(!confirm('Ganti semua data dengan isi backup?'))return;db=x;d=baru();simpan();render()}catch(e){alert('File backup tidak valid')}}
+function render(){$('judul').textContent=db.set.nama;$('nav').innerHTML=Object.keys(view).map(k=>`<button class="${k==tab?'on':''}" onclick="baca();tab='${k}';edit=-1;render()">${k}</button>`).join('');$('m').innerHTML=view[tab]();
+if(tab=='Invoice')['tg','tp','pl','ds','pn'].forEach(i=>$(i).oninput=()=>{baca();$('rk').innerHTML=ringkas(d)})}
+render();
+</script></body></html>
